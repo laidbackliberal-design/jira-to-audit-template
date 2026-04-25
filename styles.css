@@ -1,4 +1,3 @@
-/* Reset essentials */
 *, *::before, *::after { box-sizing: border-box; }
 html { color-scheme: light dark; }
 
@@ -11,7 +10,6 @@ body {
   background: #f7f7f9;
 }
 
-/* Layout: max-width body, generous padding, easy reading measure */
 header, main, footer {
   max-width: 960px;
   margin: 0 auto;
@@ -19,6 +17,10 @@ header, main, footer {
 }
 
 h1 { font-size: 1.75rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.35rem; margin: 0 0 0.75rem; }
+h3 { font-size: 1.1rem; margin: 1rem 0 0.5rem; }
+h4 { font-size: 1rem; margin: 1.25rem 0 0.5rem; }
+
 .lede { color: #424247; margin: 0; max-width: 65ch; }
 
 footer {
@@ -28,60 +30,139 @@ footer {
   font-size: 0.95rem;
 }
 
-a {
-  color: #0050b3;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
+a { color: #0050b3; text-decoration: underline; text-underline-offset: 2px; }
 a:hover { text-decoration-thickness: 2px; }
 
-/* Focus indicator: visible, high-contrast, never removed without replacement.
-   Required for SC 2.4.7 Focus Visible and SC 2.4.11 Focus Not Obscured (AA, WCAG 2.2). */
 :focus-visible {
   outline: 3px solid #0050b3;
   outline-offset: 2px;
   border-radius: 2px;
 }
 
-/* Skip link: visible only when focused. Sits at top-left when activated. */
 .skip-link {
-  position: absolute;
-  top: 0;
-  left: 0;
+  position: absolute; top: 0; left: 0;
   padding: 0.75rem 1rem;
-  background: #0050b3;
-  color: #fff;
-  text-decoration: none;
+  background: #0050b3; color: #fff; text-decoration: none;
   transform: translateY(-110%);
   transition: transform 150ms ease-out;
   z-index: 100;
 }
-.skip-link:focus {
-  transform: translateY(0);
-}
+.skip-link:focus { transform: translateY(0); }
 
-/* Visually hidden but available to assistive tech.
-   Used for the live region and any text-only labels. */
 .visually-hidden {
   position: absolute !important;
   width: 1px; height: 1px;
   padding: 0; margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+  overflow: hidden; clip: rect(0, 0, 0, 0);
+  white-space: nowrap; border: 0;
 }
 
-/* Respect users who prefer reduced motion. SC 2.3.3 (AAA) but always good practice. */
+/* --- Step section --- */
+.step {
+  background: #fff;
+  border: 1px solid #e1e1e6;
+  border-radius: 12px;
+  padding: 1.25rem;
+}
+
+/* --- Form --- */
+.field { margin: 0 0 0.5rem; }
+.field label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.field input[type="file"] {
+  font: inherit;
+  padding: 0.4rem;
+  border: 1px solid #b3b3b8;
+  border-radius: 6px;
+  background: #fff;
+  max-width: 100%;
+}
+.help-text { color: #424247; font-size: 0.95rem; margin: 0.25rem 0 0; }
+
+/* --- Busy state --- */
+.busy {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  background: #eef4fb;
+  border: 1px solid #b9d4ee;
+  border-radius: 6px;
+  color: #0a3a72;
+}
+
+/* --- Result --- */
+.result { margin-top: 1.5rem; }
+.result:focus { outline: 3px solid #0050b3; outline-offset: 4px; }
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin: 0.5rem 0 1rem;
+}
+.summary div {
+  background: #f0f3f7;
+  padding: 0.75rem;
+  border-radius: 6px;
+}
+.summary dt { font-weight: 600; }
+.summary dd { margin: 0.25rem 0 0; }
+
+/* --- Messages --- */
+.warning, .error {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  border: 1px solid;
+}
+.warning { background: #fff8e6; border-color: #d4a72c; color: #5a3e0a; }
+.error   { background: #fde8e8; border-color: #c8392f; color: #6f1a14; }
+
+/* --- Table --- */
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid #e1e1e6;
+  border-radius: 6px;
+  margin-top: 0.5rem;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+caption { text-align: left; padding: 0.5rem; }
+thead th {
+  background: #f0f3f7;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 2px solid #b3b3b8;
+}
+tbody td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid #e1e1e6;
+  vertical-align: top;
+}
+tbody tr:last-child td { border-bottom: none; }
+
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
-/* Dark mode: still meets contrast. */
 @media (prefers-color-scheme: dark) {
   body { background: #1c1c1e; color: #f5f5f7; }
-  .lede, footer { color: #c7c7cc; }
+  .lede, footer, .help-text { color: #c7c7cc; }
   a { color: #6aaaff; }
   footer { border-top-color: #38383a; }
   :focus-visible { outline-color: #6aaaff; }
+  .step { background: #2c2c2e; border-color: #38383a; }
+  .field input[type="file"] { background: #1c1c1e; color: #f5f5f7; border-color: #5a5a5e; }
+  .busy { background: #14304f; border-color: #2566a3; color: #cfe3f8; }
+  .summary div { background: #2c2c2e; }
+  .warning { background: #3a2a05; border-color: #d4a72c; color: #f7d784; }
+  .error   { background: #3a1010; border-color: #d04a40; color: #f7b8b3; }
+  .table-wrap { border-color: #38383a; }
+  thead th { background: #2c2c2e; border-bottom-color: #5a5a5e; }
+  tbody td { border-bottom-color: #38383a; }
 }
