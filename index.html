@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>JIRA to Audit Template</title>
   <meta name="description" content="Convert a JIRA CSV export into a populated WCAG audit findings Excel workbook." />
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" defer></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -37,6 +38,28 @@
       <div id="csv-busy" class="busy" hidden>Parsing CSV…</div>
 
       <section id="csv-result" class="result" hidden tabindex="-1" aria-labelledby="csv-result-heading"></section>
+    </section>
+    <section aria-labelledby="step-2-heading" class="step">
+      <h2 id="step-2-heading">Step 2 — Upload your audit Excel template</h2>
+
+      <form id="template-form" novalidate>
+        <div class="field">
+          <label for="template-file">Excel template (.xltx or .xlsx)</label>
+          <input
+            type="file"
+            id="template-file"
+            name="template-file"
+            accept=".xltx,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.spreadsheetml.template"
+            aria-describedby="template-help"
+            required
+          />
+          <p id="template-help" class="help-text">The template must contain an Excel Table on each finding sheet, with columns including Issue ID, Summary, Priority, Description, etc.</p>
+        </div>
+      </form>
+
+      <div id="template-busy" class="busy" hidden>Inspecting template…</div>
+
+      <section id="template-result" class="result" hidden tabindex="-1" aria-labelledby="template-result-heading"></section>
     </section>
   </main>
 
