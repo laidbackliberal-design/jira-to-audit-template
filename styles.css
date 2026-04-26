@@ -255,3 +255,44 @@ summary:focus-visible { outline: 3px solid #0050b3; outline-offset: 2px; border-
   .mapping-table th, .mapping-table td { border-bottom-color: #38383a; }
   .mapping-select { background: #1c1c1e; color: #f5f5f7; border-color: #5a5a5e; }
 }
+/* --- Test runner page --- */
+.test-summary {
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  font-weight: 600;
+  margin-bottom: 1rem;
+  border: 1px solid transparent;
+}
+.test-summary.pass { background: #e6f7e6; color: #1a5c1a; border-color: #4ec74e; }
+.test-summary.fail { background: #fde8e8; color: #6f1a14; border-color: #c8392f; }
+
+#results-list { list-style: none; padding: 0; margin: 0; }
+#results-list li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #e1e1e6;
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  gap: 0.5rem;
+  align-items: start;
+}
+#results-list li > .test-mark { font-weight: bold; font-size: 1.1rem; }
+#results-list li > pre {
+  grid-column: 1 / -1;
+  background: #fde8e8;
+  padding: 0.5rem;
+  border-radius: 4px;
+  overflow-x: auto;
+  font-size: 0.85rem;
+  margin: 0.25rem 0 0;
+}
+.test-pass .test-mark { color: #1a5c1a; }
+.test-fail .test-mark { color: #6f1a14; }
+
+@media (prefers-color-scheme: dark) {
+  .test-summary.pass { background: #143a14; color: #b3e7b3; border-color: #2e7c2e; }
+  .test-summary.fail { background: #3a1010; color: #f7b8b3; border-color: #d04a40; }
+  #results-list li { border-bottom-color: #38383a; }
+  #results-list li > pre { background: #3a1010; color: #f7b8b3; }
+  .test-pass .test-mark { color: #b3e7b3; }
+  .test-fail .test-mark { color: #f7b8b3; }
+}

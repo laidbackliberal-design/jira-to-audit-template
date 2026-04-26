@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tests — JIRA to Audit Template</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header>
+    <h1>Tests</h1>
+    <p class="lede">Pure-function tests for the transform layer. <a href="index.html">Back to the app</a>.</p>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="step">
+      <h2 id="results-heading">Results</h2>
+      <div id="results-summary" class="test-summary" role="status" aria-live="polite" aria-atomic="true">
+        Running tests…
+      </div>
+      <ol id="results-list" aria-labelledby="results-heading"></ol>
+    </section>
+  </main>
+
+  <footer>
+    <p><a href="https://github.com/laidbackliberal-design/jira-to-audit-template">Source on GitHub</a>.</p>
+  </footer>
+
+  <script type="module">
+    import { runAll } from "./transforms.test.js";
+
+    const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    const summary = document.getElementById("results-summary");
+    const list = document.getElementById("results-list");
+
+    const r = runAll();
+
+    summary.textContent = r.failed === 0
+      ? `All ${r.total} tests passed.`
+      : `${r.failed} of ${r.total} tests failed.`;
+    summary.classList.add(r.failed === 0 ? "pass" : "fail");
+
+    list.innerHTML = r.results.map((t) => `
+      <li class="${t.passed ? 'test-pass' : 'test-fail'}">
+        <span class="test-mark" aria-hidden="true">${t.passed ? '✓' : '✗'}</span>
+        <span class="visually-hidden">${t.passed ? 'Passed:' : 'Failed:'}</span>
+        ${escapeHtml(t.name)}
+        ${t.error ? `<pre>${escapeHtml(t.error)}</pre>` : ""}
+      </li>
+    `).join("");
+  </script>
+</body>
+</html>
