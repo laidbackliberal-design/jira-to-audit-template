@@ -1,21 +1,23 @@
 // app.js
 import { parseJiraCsv } from "./parse-jira.js";
 import { parseTemplate, autoSuggestSheet } from "./parse-template.js";
+import { transformFinding, priorityToTemplate, routeFindingToSheets } from "./transforms.js";
+import { generateWorkbook, downloadBlob } from "./generate.js";
 
 const status = document.getElementById("status");
 
 const state = {
   findings: [],
   template: null,
-  mappings: new Map(),  // component name -> sheet name ("" means Skip)
+  mappings: new Map(),           // component -> sheet ("" means skip)
+  priorityDecisions: new Map(),  // issueKey -> "01–Critical" etc. or "__skip__"
 };
 
-function announce(message) {
-  status.textContent = message;
-}
+const announce = (msg) => { status.textContent = msg; };
 
 setupCsvStep();
 setupTemplateStep();
+setupOutputForm();
 announce("Application loaded.");
 
 // ---------- CSV step ----------
@@ -25,20 +27,17 @@ function setupCsvStep() {
   const result = document.getElementById("csv-result");
   const busy = document.getElementById("csv-busy");
 
-  fileInput.addEventListener("change", async (event) => {
-    const file = event.target.files[0];
+  fileInput.addEventListener("change", async (e) => {
+    const file = e.target.files[0];
     if (!file) return;
-
-    result.hidden = true;
-    result.innerHTML = "";
-    busy.hidden = false;
+    result.hidden = true; result.innerHTML = ""; busy.hidden = false;
     announce(`Parsing ${file.name}.`);
-
     try {
       state.findings = await parseJiraCsv(file);
       renderCsvResult(result, file, state.findings);
       announce(`${state.findings.length} finding${state.findings.length === 1 ? "" : "s"} loaded from ${file.name}.`);
       renderMappingIfReady();
+      renderStep4IfReady();
     } catch (err) {
       renderError(result, "csv-result-heading", "Could not parse the CSV", err);
       announce(`Error parsing ${file.name}: ${err.message}`);
@@ -51,9 +50,7 @@ function setupCsvStep() {
 function renderCsvResult(result, file, findings) {
   const priorities = countBy(findings, (f) => f.priority || "(blank)");
   const components = uniqueComponents(findings);
-  const nonAccessibility = findings.filter(
-    (f) => f.issueType && f.issueType !== "Accessibility"
-  );
+  const nonAccessibility = findings.filter((f) => f.issueType && f.issueType !== "Accessibility");
   result.innerHTML = `
     <h3 id="csv-result-heading">CSV loaded: ${escapeHtml(file.name)}</h3>
     <dl class="summary">
@@ -62,9 +59,8 @@ function renderCsvResult(result, file, findings) {
       <div><dt>Priorities</dt><dd>${formatCounts(priorities)}</dd></div>
     </dl>
     ${nonAccessibility.length > 0
-      ? `<div role="alert" class="warning">
-          <strong>Heads up:</strong> ${nonAccessibility.length} of ${findings.length} rows have an Issue Type other than “Accessibility.” They will still be processed.
-         </div>` : ""}
+      ? `<div role="alert" class="warning"><strong>Heads up:</strong> ${nonAccessibility.length} of ${findings.length} rows have an Issue Type other than “Accessibility.” They will still be processed.</div>`
+      : ""}
     <h4>Preview (first ${Math.min(10, findings.length)} of ${findings.length})</h4>
     ${renderPreviewTable(findings.slice(0, 10))}
   `;
@@ -101,20 +97,17 @@ function setupTemplateStep() {
   const result = document.getElementById("template-result");
   const busy = document.getElementById("template-busy");
 
-  fileInput.addEventListener("change", async (event) => {
-    const file = event.target.files[0];
+  fileInput.addEventListener("change", async (e) => {
+    const file = e.target.files[0];
     if (!file) return;
-
-    result.hidden = true;
-    result.innerHTML = "";
-    busy.hidden = false;
+    result.hidden = true; result.innerHTML = ""; busy.hidden = false;
     announce(`Inspecting ${file.name}.`);
-
     try {
       state.template = await parseTemplate(file);
       renderTemplateResult(result, state.template);
       announce(`Template inspected: ${state.template.findingSheets.length} finding sheet${state.template.findingSheets.length === 1 ? "" : "s"} found.`);
       renderMappingIfReady();
+      renderStep4IfReady();
     } catch (err) {
       renderError(result, "template-result-heading", "Could not read the template", err);
       announce(`Error reading ${file.name}: ${err.message}`);
@@ -147,7 +140,7 @@ function renderTemplateResult(result, template) {
   result.focus();
 }
 
-// ---------- Mapping (Step 3) ----------
+// ---------- Step 3: mapping ----------
 
 function renderMappingIfReady() {
   if (state.findings.length === 0 || !state.template) return;
@@ -156,30 +149,22 @@ function renderMappingIfReady() {
   const findingSheets = state.template.findingSheets;
   const sheetSet = new Set(findingSheets.map((s) => s.name));
 
-  // 1. Initialize / reconcile mappings.
-  // Existing mappings are preserved unless their target sheet no longer exists.
   for (const c of components) {
-    if (!state.mappings.has(c)) {
+    const current = state.mappings.get(c);
+    if (current === undefined || (current && !sheetSet.has(current))) {
       state.mappings.set(c, autoSuggestSheet(c, findingSheets));
-    } else {
-      const current = state.mappings.get(c);
-      if (current && !sheetSet.has(current)) {
-        // Template changed; old target sheet is gone; re-suggest.
-        state.mappings.set(c, autoSuggestSheet(c, findingSheets));
-      }
     }
   }
 
-  // 2. Build the mapping table.
   const counts = countComponentFindings(state.findings);
   const content = document.getElementById("mapping-content");
 
   const rows = components.map((c, i) => {
     const selected = state.mappings.get(c) || "";
-    const skipSelected = selected === "" ? "selected" : "";
-    const options = findingSheets.map((s) => {
-      const isSel = selected === s.name ? "selected" : "";
-      return `<option value="${escapeHtml(s.name)}" ${isSel}>${escapeHtml(s.name)}</option>`;
+    const skipSel = selected === "" ? "selected" : "";
+    const opts = findingSheets.map((s) => {
+      const sel = selected === s.name ? "selected" : "";
+      return `<option value="${escapeHtml(s.name)}" ${sel}>${escapeHtml(s.name)}</option>`;
     }).join("");
     return `
       <tr>
@@ -188,34 +173,25 @@ function renderMappingIfReady() {
         <td>
           <label class="visually-hidden" for="mapping-${i}">Target sheet for component ${escapeHtml(c)}</label>
           <select id="mapping-${i}" class="mapping-select" data-component="${escapeHtml(c)}">
-            <option value="" ${skipSelected}>— Skip —</option>
-            ${options}
+            <option value="" ${skipSel}>— Skip —</option>
+            ${opts}
           </select>
         </td>
-      </tr>
-    `;
+      </tr>`;
   }).join("");
 
   content.innerHTML = `
     <table class="mapping-table">
       <caption class="visually-hidden">JIRA components mapped to template sheets.</caption>
-      <thead>
-        <tr>
-          <th scope="col">JIRA component</th>
-          <th scope="col" class="numeric">Findings</th>
-          <th scope="col">Target sheet</th>
-        </tr>
-      </thead>
+      <thead><tr><th scope="col">JIRA component</th><th scope="col" class="numeric">Findings</th><th scope="col">Target sheet</th></tr></thead>
       <tbody>${rows}</tbody>
-    </table>
-  `;
+    </table>`;
 
-  // 3. Wire change handlers (delegated would also work).
   content.querySelectorAll("select.mapping-select").forEach((select) => {
     select.addEventListener("change", (e) => {
-      const c = e.target.dataset.component;
-      state.mappings.set(c, e.target.value);
+      state.mappings.set(e.target.dataset.component, e.target.value);
       updateMappingSummary();
+      renderStep4IfReady();
     });
   });
 
@@ -227,24 +203,208 @@ function updateMappingSummary() {
   const summary = document.getElementById("mapping-summary");
   if (!summary) return;
   const components = uniqueComponents(state.findings);
-  const total = components.length;
   let mapped = 0, skipped = 0;
   for (const c of components) {
-    const v = state.mappings.get(c) || "";
-    if (v) mapped++; else skipped++;
+    if (state.mappings.get(c)) mapped++; else skipped++;
   }
-  summary.textContent = `${mapped} of ${total} component${total === 1 ? "" : "s"} mapped, ${skipped} skipped.`;
+  summary.textContent = `${mapped} of ${components.length} component${components.length === 1 ? "" : "s"} mapped, ${skipped} skipped.`;
 }
 
-// ---------- Errors and utilities ----------
+// ---------- Step 4: review and download ----------
 
-function renderError(result, headingId, title, err) {
-  result.innerHTML = `
-    <div role="alert" class="error">
-      <h3 id="${headingId}">${escapeHtml(title)}</h3>
-      <p>${escapeHtml(err.message)}</p>
+function renderStep4IfReady() {
+  if (state.findings.length === 0 || !state.template) return;
+
+  // Find writable findings (route to at least one sheet).
+  const writable = state.findings.filter(
+    (f) => routeFindingToSheets(f, state.mappings).length > 0
+  );
+  const skippedNoMatch = state.findings.length - writable.length;
+
+  // Prune priority decisions for issues no longer ambiguous or no longer present.
+  const writableIssues = new Set(writable.map((f) => f.issueKey));
+  for (const key of [...state.priorityDecisions.keys()]) {
+    if (!writableIssues.has(key)) state.priorityDecisions.delete(key);
+  }
+
+  const ambiguous = writable.filter(
+    (f) => priorityToTemplate(f.priority).ambiguous
+  );
+
+  // Render stats
+  const stats = document.getElementById("step-4-stats");
+  stats.innerHTML = `
+    <div><dt>Findings</dt><dd>${state.findings.length}</dd></div>
+    <div><dt>Will be written</dt><dd>${writable.length}</dd></div>
+    <div><dt>Skipped (no mapped component)</dt><dd>${skippedNoMatch}</dd></div>
+    <div><dt>Need a priority decision</dt><dd>${ambiguous.length}</dd></div>
+  `;
+
+  // Render priority review table
+  renderPriorityReview(ambiguous);
+
+  // Render overflow warnings
+  renderOtherWarnings(writable);
+
+  // Show step
+  document.getElementById("step-4").hidden = false;
+
+  // Update preview filename and Generate button enabled state
+  updateFilenamePreview();
+  updateGenerateEnabled(writable, ambiguous);
+}
+
+function renderPriorityReview(ambiguous) {
+  const container = document.getElementById("priority-review");
+  if (ambiguous.length === 0) {
+    container.innerHTML = "";
+    return;
+  }
+  const rows = ambiguous.map((f, i) => {
+    const decision = state.priorityDecisions.get(f.issueKey) || "";
+    const opt = (val, label) => `<option value="${escapeHtml(val)}" ${decision === val ? "selected" : ""}>${escapeHtml(label)}</option>`;
+    return `
+      <tr>
+        <th scope="row"><code>${escapeHtml(f.issueKey || "")}</code></th>
+        <td>${escapeHtml(truncate(f.summary || "", 80))}</td>
+        <td>${escapeHtml(f.priority || "(blank)")}</td>
+        <td>
+          <label class="visually-hidden" for="prio-${i}">Priority decision for ${escapeHtml(f.issueKey)}</label>
+          <select id="prio-${i}" class="priority-select" data-issue="${escapeHtml(f.issueKey)}">
+            <option value="" ${decision === "" ? "selected" : ""}>— Choose —</option>
+            ${opt("01–Critical", "01–Critical")}
+            ${opt("02–High", "02–High")}
+            ${opt("03–Medium", "03–Medium")}
+            ${opt("04–Low", "04–Low")}
+            ${opt("05–Recommendation", "05–Recommendation")}
+            ${opt("__skip__", "Skip this finding")}
+          </select>
+        </td>
+      </tr>`;
+  }).join("");
+  container.innerHTML = `
+    <h3>Findings needing a priority decision</h3>
+    <p>These findings have a priority of <em>None</em>, blank, or unrecognized. Choose one before generating, or skip the finding.</p>
+    <div class="table-wrap">
+      <table>
+        <caption class="visually-hidden">Findings requiring a priority decision.</caption>
+        <thead><tr><th scope="col">Issue</th><th scope="col">Summary</th><th scope="col">JIRA priority</th><th scope="col">Decision</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
     </div>
   `;
+  container.querySelectorAll("select.priority-select").forEach((select) => {
+    select.addEventListener("change", (e) => {
+      const key = e.target.dataset.issue;
+      const v = e.target.value;
+      if (v === "") state.priorityDecisions.delete(key);
+      else state.priorityDecisions.set(key, v);
+      // Re-evaluate Generate button
+      const writable = state.findings.filter((f) => routeFindingToSheets(f, state.mappings).length > 0);
+      const ambiguous = writable.filter((f) => priorityToTemplate(f.priority).ambiguous);
+      updateGenerateEnabled(writable, ambiguous);
+    });
+  });
+}
+
+function renderOtherWarnings(writable) {
+  const container = document.getElementById("other-warnings");
+  const items = [];
+  for (const f of writable) {
+    const t = transformFinding(f);
+    const overflow = t.warnings.filter((w) => w.kind !== "priority");
+    if (overflow.length > 0) {
+      items.push({ issueKey: f.issueKey, warnings: overflow });
+    }
+  }
+  if (items.length === 0) {
+    container.innerHTML = "";
+    return;
+  }
+  container.innerHTML = `
+    <details>
+      <summary>${items.length} finding${items.length === 1 ? "" : "s"} have data that won’t fit the template (will be truncated)</summary>
+      <ul>
+        ${items.map((it) => `<li><code>${escapeHtml(it.issueKey)}</code><ul>${it.warnings.map((w) => `<li>${escapeHtml(w.message)}</li>`).join("")}</ul></li>`).join("")}
+      </ul>
+    </details>
+  `;
+}
+
+function setupOutputForm() {
+  document.getElementById("output-client").addEventListener("input", updateFilenamePreview);
+  document.getElementById("output-period").addEventListener("input", updateFilenamePreview);
+  document.getElementById("generate-btn").addEventListener("click", onGenerate);
+  // Default the period to the current month.
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, "0");
+  document.getElementById("output-period").value = `${yyyy}-${mm}`;
+}
+
+function buildFilename() {
+  const client = sanitizeFilenamePart(document.getElementById("output-client").value || "CLIENT");
+  const period = sanitizeFilenamePart(document.getElementById("output-period").value || "YYYY-MM");
+  return `KNW_WCAG-AuditFindings_${client}_${period}.xlsx`;
+}
+
+function updateFilenamePreview() {
+  const text = document.getElementById("filename-text");
+  if (text) text.textContent = buildFilename();
+}
+
+function updateGenerateEnabled(writable, ambiguous) {
+  const btn = document.getElementById("generate-btn");
+  const allDecided = ambiguous.every((f) => state.priorityDecisions.has(f.issueKey));
+  const ready = writable.length > 0 && allDecided;
+  btn.disabled = !ready;
+  btn.setAttribute("aria-disabled", ready ? "false" : "true");
+  btn.title = ready
+    ? ""
+    : (writable.length === 0
+        ? "No findings will be written. Adjust component mappings."
+        : `Make a decision for ${ambiguous.length - [...state.priorityDecisions.keys()].length} more finding${ambiguous.length - [...state.priorityDecisions.keys()].length === 1 ? "" : "s"}.`);
+}
+
+async function onGenerate() {
+  const btn = document.getElementById("generate-btn");
+  const statusEl = document.getElementById("generate-status");
+  if (btn.disabled) return;
+
+  btn.disabled = true;
+  statusEl.textContent = "Generating workbook…";
+  announce("Generating workbook.");
+
+  try {
+    const client = document.getElementById("output-client").value || "CLIENT";
+    const period = document.getElementById("output-period").value || "";
+    const creator = document.getElementById("output-creator").value || "";
+    const result = await generateWorkbook({
+      templateBuffer: state.template.buffer,
+      findings: state.findings,
+      mappings: state.mappings,
+      priorityDecisions: state.priorityDecisions,
+      metadata: {
+        title: `KNW – ${client} Audit WCAG Violations ${period.replace("-", "/")}`,
+        creator: creator || "Knowbility",
+      },
+    });
+    const filename = buildFilename();
+    downloadBlob(result.blob, filename);
+    statusEl.innerHTML = `Generated <code>${escapeHtml(filename)}</code>: ${result.stats.written} finding${result.stats.written === 1 ? "" : "s"} written, ${result.stats.skipped} skipped. Check your Downloads folder.`;
+    announce(`Workbook ready. ${result.stats.written} findings written.`);
+  } catch (err) {
+    statusEl.innerHTML = `<span class="error-text">Error: ${escapeHtml(err.message)}</span>`;
+    announce(`Error generating workbook: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------- utilities ----------
+
+function renderError(result, headingId, title, err) {
+  result.innerHTML = `<div role="alert" class="error"><h3 id="${headingId}">${escapeHtml(title)}</h3><p>${escapeHtml(err.message)}</p></div>`;
   result.hidden = false;
   result.focus();
 }
@@ -257,9 +417,7 @@ function uniqueComponents(findings) {
 
 function countComponentFindings(findings) {
   const m = new Map();
-  for (const f of findings) {
-    for (const c of f.components) m.set(c, (m.get(c) || 0) + 1);
-  }
+  for (const f of findings) for (const c of f.components) m.set(c, (m.get(c) || 0) + 1);
   return m;
 }
 
@@ -275,6 +433,14 @@ function countBy(arr, keyFn) {
 function formatCounts(map) {
   return [...map.entries()].sort((a, b) => b[1] - a[1])
     .map(([k, v]) => `${escapeHtml(k)}: ${v}`).join(", ");
+}
+
+function truncate(s, n) {
+  return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+
+function sanitizeFilenamePart(s) {
+  return String(s).replace(/[^a-zA-Z0-9_-]/g, "");
 }
 
 function escapeHtml(value) {

@@ -6,6 +6,7 @@
   <title>JIRA to Audit Template</title>
   <meta name="description" content="Convert a JIRA CSV export into a populated WCAG audit findings Excel workbook." />
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -66,6 +67,37 @@
       <p>Each unique JIRA component below routes to a sheet in your template. Auto-suggested where we could match by name or by leading number. Use <strong>— Skip —</strong> to exclude findings whose only component is unmatched.</p>
       <div id="mapping-summary" role="status" aria-live="polite" aria-atomic="true"></div>
       <div id="mapping-content"></div>
+    </section>
+    <section aria-labelledby="step-4-heading" class="step" id="step-4" hidden>
+      <h2 id="step-4-heading">Step 4 — Review and download</h2>
+
+      <div id="step-4-stats" class="summary"></div>
+
+      <div id="priority-review"></div>
+      <div id="other-warnings"></div>
+
+      <h3>Output options</h3>
+      <div class="field">
+        <label for="output-client">Client name</label>
+        <input type="text" id="output-client" value="CLIENT" autocomplete="off" />
+        <p class="help-text">Used in the output filename and document title.</p>
+      </div>
+      <div class="field">
+        <label for="output-period">Audit period</label>
+        <input type="text" id="output-period" placeholder="2026-04" inputmode="numeric" autocomplete="off" />
+        <p class="help-text">Format: YYYY-MM.</p>
+      </div>
+      <div class="field">
+        <label for="output-creator">Author (optional)</label>
+        <input type="text" id="output-creator" placeholder="Your name" autocomplete="off" />
+      </div>
+
+      <p id="filename-preview"><strong>Output file:</strong> <code id="filename-text"></code></p>
+
+      <div class="actions">
+        <button id="generate-btn" type="button" class="primary">Generate and download</button>
+      </div>
+      <div id="generate-status" role="status" aria-live="polite" aria-atomic="true"></div>
     </section>
   </main>
 
